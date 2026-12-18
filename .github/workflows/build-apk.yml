@@ -22,6 +22,29 @@ jobs:
       - name: Récupérer le code
         uses: actions/checkout@v4
 
+      # Si tu as envoyé le projet sous forme de fichier .zip, on le décompresse ici
+      - name: Décompresser le zip du projet (si présent)
+        run: |
+          ZIP=$(find . -maxdepth 1 -name '*.zip' | head -n 1)
+          HAS=$(find . -name pubspec.yaml -not -path '*/.*' | head -n 1)
+          if [ -n "$ZIP" ] && [ -z "$HAS" ]; then
+            echo "Décompression de $ZIP"
+            unzip -q -o "$ZIP"
+          fi
+
+      # Cherche pubspec.yaml : à la racine ou dans un sous-dossier
+      - name: Trouver le projet Flutter
+        id: proj
+        run: |
+          FILE=$(find . -name pubspec.yaml -not -path '*/.*' -not -path '*/build/*' | head -n 1)
+          if [ -z "$FILE" ]; then
+            echo "::error::pubspec.yaml introuvable. Envoie le zip du projet JARVIS à la racine du dépôt (ou tous ses fichiers), pas seulement le workflow."
+            exit 1
+          fi
+          DIR=$(dirname "$FILE")
+          echo "Projet trouvé dans : $DIR"
+          echo "dir=$DIR" >> "$GITHUB_OUTPUT"
+
       - name: Installer Java 17
         uses: actions/setup-java@v4
         with:
@@ -39,21 +62,25 @@ jobs:
         run: flutter --version
 
       - name: Installer les dépendances
+        working-directory: ${{ steps.proj.outputs.dir }}
         run: flutter pub get
 
       - name: Analyse statique (non bloquante)
+        working-directory: ${{ steps.proj.outputs.dir }}
         run: flutter analyze
         continue-on-error: true
 
       - name: Compiler l'APK release
+        working-directory: ${{ steps.proj.outputs.dir }}
         run: flutter build apk --release
 
       - name: Renommer l'APK
         id: rename
+        working-directory: ${{ steps.proj.outputs.dir }}
         run: |
           VERSION=$(grep '^version:' pubspec.yaml | sed 's/version: *//; s/+.*//')
           cp build/app/outputs/flutter-apk/app-release.apk "JARVIS-v${VERSION}.apk"
-          echo "apk=JARVIS-v${VERSION}.apk" >> "$GITHUB_OUTPUT"
+          echo "apk=${{ steps.proj.outputs.dir }}/JARVIS-v${VERSION}.apk" >> "$GITHUB_OUTPUT"
 
       - name: Envoyer l'APK (téléchargeable dans Actions)
         uses: actions/upload-artifact@v4
