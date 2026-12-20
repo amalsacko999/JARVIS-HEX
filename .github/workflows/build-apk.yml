@@ -93,16 +93,27 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk "JARVIS-v${VERSION}.apk"
           echo "apk=${{ steps.proj.outputs.dir }}/JARVIS-v${VERSION}.apk" >> "$GITHUB_OUTPUT"
 
+      # Contrôle : un APK est un zip, il doit s'ouvrir sans erreur
+      - name: Vérifier l'APK
+        working-directory: ${{ steps.proj.outputs.dir }}
+        run: |
+          ls -l JARVIS-v*.apk
+          unzip -tq JARVIS-v*.apk
+          sha256sum JARVIS-v*.apk
+
       - name: Envoyer l'APK (téléchargeable dans Actions)
         uses: actions/upload-artifact@v4
         with:
           name: JARVIS-APK
           path: ${{ steps.rename.outputs.apk }}
           retention-days: 30
+          compression-level: 0
 
-      - name: Publier une release GitHub (sur tag v*)
-        if: startsWith(github.ref, 'refs/tags/v')
+      # APK téléchargeable directement (sans zip) : onglet « Releases » du dépôt
+      - name: Publier l'APK dans les Releases (sans zip)
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: build-${{ github.run_number }}
+          name: JARVIS (build ${{ github.run_number }})
           files: ${{ steps.rename.outputs.apk }}
-          generate_release_notes: true
+          make_latest: true
